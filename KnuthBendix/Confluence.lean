@@ -11,6 +11,10 @@ instance : WellFoundedRelation (Word A) where
   wf := ReductionOrder.wf.wf
 
 -- DEFINITION OF CONFLUENCE AND COMPLETENESS
+
+def Joined (R : Array (Rule A)) (p : Word A × Word A) : Prop :=
+    Relation.Join (Reduction R) p.1 p.2
+
 -- R is confluent if w → v and w → u implies ∃ t, v → t and u → t
 def Confluent (R : Array (Rule A)) : Prop :=
   ∀ w v u : Word A,
@@ -233,23 +237,20 @@ end Equivalences
 --CONNECTING COMPLETENESS WITH RULES
 --The order of the rules matters!
 def CompleteRules (r r' : Rule A) (R : Array (Rule A)) : Prop :=
-  ∀ o : Overlap r.lhs r'.lhs,
-  Relation.Join (Reduction R) (r.rhs ++ o.suffix₂) (o.prefix₁ ++ r'.rhs ++ o.suffix₁)
+  ∀ o : Overlap r.lhs r'.lhs, Joined R (CriticalPairOfOverlap r r' o)
 
 def k_CompleteRules (k : Nat) (r r' : Rule A) (R : Array (Rule A)) : Prop :=
   ∀ o : Overlap r.lhs r'.lhs,
-  List.length (o.prefix₁ ++ o.overlap ++ o.suffix₁ ++ o.suffix₂) ≤ k →
-  Relation.Join (Reduction R) (r.rhs ++ o.suffix₂) (o.prefix₁ ++ r'.rhs ++ o.suffix₁)
+  OverlapLength o ≤ k → Joined R (CriticalPairOfOverlap r r' o)
 
 -- with ProperOverlaps
 def CompleteRules' (r r' : Rule A) (R : Array (Rule A)) : Prop :=
   ∀ o : ProperOverlap r.lhs r'.lhs,
-  Relation.Join (Reduction R) (r.rhs ++ o.suf) (o.pref ++ r'.rhs)
+  Joined R (CriticalPairOfProperOverlap r r' o)
 
 def k_CompleteRules' (k : Nat) (r r' : Rule A) (R : Array (Rule A)) : Prop :=
   ∀ o : ProperOverlap r.lhs r'.lhs,
-  List.length (o.pref ++ o.overlap ++ o.suf) ≤ k →
-  Relation.Join (Reduction R) (r.rhs ++ o.suf) (o.pref ++ r'.rhs)
+  ProperOverlapLength o ≤ k → Joined R (CriticalPairOfProperOverlap r r' o)
 
 variable {A : Type} {w v₁ v₂ u₁ u₂ v u w' : Word A}
 

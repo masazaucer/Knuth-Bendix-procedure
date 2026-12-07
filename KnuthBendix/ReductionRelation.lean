@@ -7,7 +7,7 @@ public import Mathlib.Data.Set.Finite.List
 
 @[expose] public section
 
-variable {A : Type} [LinearOrder (Word A)] [ReductionOrder A] [DecidableEq A]
+variable {A : Type} [LinearOrder (Word A)]
 
 section Reduction
 
@@ -67,6 +67,7 @@ lemma Reduction_of_eq (h_eq : w = w') : Reduction R w w' := by
   apply Reduction_iff.mpr
   exact Or.inl h_eq
 
+variable [ReductionOrder A]
 
 -- (OneStep)Reduction returns (strictly) smaller word
 lemma OneStepReduction_le (h : OneStepReduction R w w') :
@@ -105,11 +106,9 @@ lemma OneStepReduction_len_leq [ReductionOrderLen A] (h : OneStepReduction R w w
   exact Reduction_len_leq this
 
 
-instance : HasSubset (Array (Rule A)) := by
-  refine { Subset := ?_ }
-  exact fun as bs ↦ as.toList ⊆ bs.toList
-
--- If w reduces (in one step) wrt smaller set of rules, it reduces (in one step) also wrt bigger set of rules
+omit [ReductionOrder A] in
+-- If w reduces (in one step) wrt smaller set of rules,
+-- it reduces (in one step) also wrt bigger set of rules
 lemma OSR_of_OSR_sub (h_sub : R ⊆ R') (h : OneStepReduction R w w') :
     OneStepReduction R' w w' := by
   unfold OneStepReduction at *
@@ -144,6 +143,7 @@ lemma Reduction_of_Reduction_sub (h_sub : R ⊆ R') (h : Reduction R w w') :
       use u
   exact this w' h
 
+variable [DecidableEq A]
 
 -- If ReduceOnce changes w (some rule applies) then w → (ReduceOnce w)
 lemma OneStepReduction_ReduceOnce (h_neq : ReduceOnce R w ≠ w) :
@@ -185,10 +185,13 @@ lemma reduces_to_CanonicalReduction :
     unfold Reduction
     exact Relation.ReflTransGen.trans h1 h2
 
+end Reduction
 
 
 --TRANSLATION INVARIANCE
-variable {u v w₁ w₂ : Word A}
+
+section TranslationInvariance
+variable {u v w₁ w₂ : Word A} {R : Array (Rule A)}
 
 lemma OneStepReduction_ti (h : OneStepReduction R u v) :
     OneStepReduction R (w₁ ++ u ++ w₂) (w₁ ++ v ++ w₂) := by
@@ -218,15 +221,17 @@ lemma RelationJoin_ti (h : Relation.Join (Reduction R) u v) :
     exact Reduction_ti h_reduces_vt
   use (w₁ ++ t ++ w₂)
 
-lemma RelationJoin_symm (h : Relation.Join (Reduction R) v u) : Relation.Join (Reduction R) u v := by
+lemma RelationJoin_symm (h : Relation.Join (Reduction R) v u) :
+    Relation.Join (Reduction R) u v := by
   obtain ⟨t, ⟨h_reduces_vt, h_reduces_ut⟩⟩ := h
   use t
 
+end TranslationInvariance
 
 --OVERLAP REDUCES WRT FIRST AND SECOND RULE
-variable {r r' : Rule A} {o : Overlap r.lhs r'.lhs}
+variable {R : Array (Rule A)} {r r' : Rule A} {o : Overlap r.lhs r'.lhs}
 
-lemma Overlap_reduces_fst  (h_mem : r ∈ R) :
+lemma Overlap_reduces_fst (h_mem : r ∈ R) :
     OneStepReduction R (o.prefix₁ ++ o.overlap ++ o.suffix₁ ++ o.suffix₂) (r.rhs ++ o.suffix₂) := by
   cases o.empty with
   |inl suf₁_empty =>
@@ -234,7 +239,8 @@ lemma Overlap_reduces_fst  (h_mem : r ∈ R) :
   have : SimpleReduction R (o.prefix₁ ++ o.overlap ++ []) r.rhs := by
     rw [←suf₁_empty, ←(o.eq).1]
     exact SimpleReduction.mk r h_mem
-  have : CongruenceClosure (SimpleReduction R) (o.prefix₁ ++ o.overlap ++ [] ++ o.suffix₂) (r.rhs ++ o.suffix₂)
+  have : CongruenceClosure (SimpleReduction R)
+    (o.prefix₁ ++ o.overlap ++ [] ++ o.suffix₂) (r.rhs ++ o.suffix₂)
   := CongruenceClosure.mk (o.prefix₁ ++ o.overlap ++ []) r.rhs [] o.suffix₂ this
   simp_all only [List.append_nil, List.append_assoc]
   exact this
@@ -243,7 +249,8 @@ lemma Overlap_reduces_fst  (h_mem : r ∈ R) :
   have : SimpleReduction R (o.prefix₁ ++ o.overlap ++ o.suffix₁) r.rhs := by
     rw [← (o.eq).1]
     exact SimpleReduction.mk r h_mem
-  have : CongruenceClosure (SimpleReduction R) (o.prefix₁ ++ o.overlap ++ o.suffix₁ ++ []) (r.rhs ++ [])
+  have : CongruenceClosure (SimpleReduction R)
+    (o.prefix₁ ++ o.overlap ++ o.suffix₁ ++ []) (r.rhs ++ [])
   := CongruenceClosure.mk (o.prefix₁ ++ o.overlap ++ o.suffix₁) r.rhs [] [] this
   simp_all only [List.append_assoc, List.append_nil]
   exact this
@@ -278,7 +285,8 @@ lemma Overlap_reduces_snd (h_mem' : r' ∈ R) :
       exact this
 
 -- same for ProperOverlap
-variable {o : ProperOverlap r.lhs r'.lhs}
+variable {o : ProperOverlap r.lhs r'.lhs} {u v : Word A}
+
 lemma ProperOverlap_reduces_fst (h_mem : r ∈ R) :
     OneStepReduction R (o.pref ++ o.overlap ++ o.suf) (r.rhs ++ o.suf) := by
   sorry
@@ -287,11 +295,10 @@ lemma ProperOverlap_reduces_snd (h_mem' : r' ∈ R) :
     OneStepReduction R (o.pref ++ o.overlap ++ o.suf) (o.pref ++ r'.rhs) := by
   sorry
 
-lemma IsInfix_reduces (r_mem : r ∈ R) (h : ∃ u₁ u₂ : Word A, w = u₁ ++ r.lhs ++ u₂ ∧ v = u₁ ++ r.rhs ++ u₂) :
-    Reduction R w v := by
+lemma IsInfix_reduces (r_mem : r ∈ R)
+    (h : ∃ w₁ w₂ : Word A, u = w₁ ++ r.lhs ++ w₂ ∧ v = w₁ ++ r.rhs ++ w₂) :
+    Reduction R u v := by
   obtain ⟨u₁, u₂, h⟩ := h
   refine Relation.ReflTransGen.single ?_
   rw [h.1, h.2]
   exact CongruenceClosure.mk r.lhs r.rhs u₁ u₂ (SimpleReduction.mk r r_mem)
-
-end Reduction

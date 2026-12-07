@@ -30,6 +30,13 @@ structure Overlap {A : Type} (u v : Word A) where
   eq : u = prefix₁ ++ overlap ++ suffix₁ ∧ v = overlap ++ suffix₂
   empty : suffix₁ = [] ∨ suffix₂ = []
 
+structure OverlapWithRules {A : Type} [LinearOrder (Word A)] (R : Array (Rule A)) where
+  rule1 : Rule A
+  rule1_mem : rule1 ∈ R
+  rule2 : Rule A
+  rule2_mem : rule2 ∈ R
+  overlap : Overlap rule1.lhs rule2.lhs
+
 -- order of words matters
 structure ProperOverlap {A : Type} (u v : Word A) where
   pref : Word A
@@ -37,6 +44,13 @@ structure ProperOverlap {A : Type} (u v : Word A) where
   suf : Word A
   nontriv : overlap ≠ []
   eq : u = pref ++ overlap ∧ v = overlap ++ suf
+
+structure ProperOverlapWithRules {A : Type} [LinearOrder (Word A)] (R : Array (Rule A)) where
+  rule1 : Rule A
+  rule1_mem : rule1 ∈ R
+  rule2 : Rule A
+  rule2_mem : rule2 ∈ R
+  overlap : ProperOverlap rule1.lhs rule2.lhs
 
 -- linear order that is well-founded and translation invariant
 -- we define it on words so that we can use concatenation of lists
@@ -83,6 +97,15 @@ lemma OrderOnRules {r₁ r₂ : Rule A} :
     have h_f_leq : f r₁ < f r₂ := by exact Prod.Lex.lt_iff.mpr h_le
     exact lt_of_lt_of_eq h_f_leq rfl
 
+-- ORDER ON OVERLAPS
+variable {R : Array (Rule A)}
+def g : OverlapWithRules R → Word A :=
+  fun o ↦ o.overlap.prefix₁ ++ o.overlap.overlap ++ o.overlap.suffix₁ ++ o.overlap.suffix₂
+
+lemma g_Injective : Injective (g (R := R)) := by sorry
+
+instance : LinearOrder (OverlapWithRules R) :=
+  LinearOrder.lift' g g_Injective
 
 
 -- MAKE OVERLAP AND RULE
@@ -107,6 +130,43 @@ def MakeProperOverlap (x y z : Word A) (h_nontiv : y ≠ []) (h_eq : u = x ++ y 
     nontriv := h_nontiv
     eq := h_eq }
 
+variable {R : Array (Rule A)} (r₁ r₂ : Rule A) (r₁_mem : r₁ ∈ R) (r₂_mem : r₂ ∈ R)
+
+def MakeOverlapWithRules (o : Overlap r₁.lhs r₂.lhs) : OverlapWithRules R :=
+  { rule1 := r₁
+    rule1_mem := r₁_mem
+    rule2 := r₂
+    rule2_mem := r₂_mem
+    overlap := o }
+
+def MakeProperOverlapWithRules (o : ProperOverlap r₁.lhs r₂.lhs) : ProperOverlapWithRules R :=
+  { rule1 := r₁
+    rule1_mem := r₁_mem
+    rule2 := r₂
+    rule2_mem := r₂_mem
+    overlap := o }
+
+def toOverlap (o : ProperOverlap u v) : Overlap u v :=
+  { overlap := o.overlap
+    prefix₁ := o.pref
+    suffix₁ := []
+    suffix₂ := o.suf
+    nontriv := o.nontriv
+    eq := by simp [o.eq]
+    empty := by exact Or.inl rfl }
+
+def CriticalPairOfOverlap (o : Overlap r₁.lhs r₂.lhs) : Word A × Word A :=
+    (r₁.rhs ++ o.suffix₂, o.prefix₁ ++ r₂.rhs ++ o.suffix₁)
+
+def CriticalPairOfProperOverlap (o : ProperOverlap r₁.lhs r₂.lhs) : Word A × Word A :=
+    (r₁.rhs ++ o.suf, o.pref ++ r₂.rhs)
+
+def OverlapLength (o : Overlap u v) : Nat :=
+  List.length (o.prefix₁ ++ o.overlap ++ o.suffix₁ ++ o.suffix₂)
+
+def ProperOverlapLength (o : ProperOverlap u v) : Nat :=
+  List.length (o.pref ++ o.overlap ++ o.suf)
+
 -- make LinearOrder in curly brackets instead of square brackets
 -- Forms a (directed) rule from a pair of words
 def MakeRule (w₁ w₂ : Word A) (h_neq : w₁ ≠ w₂) : Rule A := {
@@ -129,9 +189,10 @@ lemma MakeRule_def {h : u ≠ v} :
 
 lemma MakeRule_symm {h : u ≠ v} : MakeRule u v h = MakeRule v u (Ne.symm h):= by
   unfold MakeRule
-  have h_eq_max : max u v = max v u := by exact max_comm u v
-  have h_eq_min : min u v = min v u := by exact min_comm u v
-  exact Rule.ext h_eq_max h_eq_min
+  apply Rule.ext
+  · simp [max_comm]
+  · simp [min_comm]
+
 
 lemma LHS_eq {h_neq : u ≠ v} :
   let r := MakeRule u v h_neq;
@@ -353,7 +414,7 @@ end ListGetRest
 
 section Arrays
 
-variable {α : Type}
+variable {α : Type} {as bs cs : Array α}
 #synth Membership α (Array α)
 
 
@@ -361,8 +422,7 @@ instance {α : Type} : HasSubset (Array α) := by
   refine { Subset := ?_ }
   exact fun x y ↦ x.toList ⊆ y.toList
 
-lemma Array_subset_def {α : Type} {as bs : Array α} :
-    as ⊆ bs ↔ ∀ x : α, x ∈ as → x ∈ bs := by
+lemma Array_subset_def : as ⊆ bs ↔ ∀ x : α, x ∈ as → x ∈ bs := by
   constructor
   · intro h_sub x h_mem
     rw [@Array.mem_def] at *
@@ -371,19 +431,21 @@ lemma Array_subset_def {α : Type} {as bs : Array α} :
     specialize h x (by exact Array.mem_def.mpr h_mem)
     exact h.val
 
-lemma Array_subset_refl {α : Type} {as : Array α} :
-    as ⊆ as := by
+lemma Array_subset_refl : as ⊆ as := by
   intro x h
   exact h
 
-lemma Array_subset_mem {α : Type} {as bs : Array α} {x : α}
-    (h_sub : as ⊆ bs) (h_mem : x ∈ as) : x ∈ bs := by
+lemma Array_subset_mem {x : α} (h_sub : as ⊆ bs) (h_mem : x ∈ as) : x ∈ bs := by
   rw [@Array.mem_def]
   exact h_sub (by exact h_mem.val)
 
-lemma Array_subset_trans {α : Type} {as bs cs : Array α}
-    (h1 : as ⊆ bs) (h2 : bs ⊆ cs) : as ⊆ cs := by
+lemma Array_subset_trans (h1 : as ⊆ bs) (h2 : bs ⊆ cs) : as ⊆ cs := by
   intro x h_mem
   exact h2 (h1 h_mem)
+
+
+lemma Subset_List_to_Array (h : as.toList ⊆ bs.toList) : as ⊆ bs := by
+  intro x h_mem
+  exact h h_mem
 
 end Arrays

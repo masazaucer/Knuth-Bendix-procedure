@@ -7,7 +7,7 @@ public import Mathlib.Data.Set.Finite.List
 
 @[expose] public section
 
-variable {A : Type} [LinearOrder (Word A)] [ReductionOrder A]
+variable {A : Type} [LinearOrder (Word A)]
 
 
 section Irreducibles
@@ -72,21 +72,6 @@ variable {w w' : Word A} {R R' : Array (Rule A)}
 lemma Irreducible_Infix {v : Word A} (h_irr : Irreducible R w) (h_infix : v <:+: w) :
     Irreducible R v := by sorry
 
-
-lemma Irreducible_fix [DecidableEq A] (h_irr : Irreducible R w) (h_reduces : Reduction R w w') : w = w' := by
-  unfold Irreducible at h_irr
-  unfold Reduction at h_reduces
-  cases Relation.reflTransGen_iff_eq_or_transGen.mp h_reduces with
-  | inl h_eq => simp_all
-  | inr h =>
-    have : ∃ u, OneStepReduction R w u := by
-      obtain ⟨u, hu⟩ := Relation.TransGen.head'_iff.mp h
-      exact ⟨u, hu.1⟩
-    obtain ⟨w', h_onestep⟩  := this
-    obtain ⟨r, r_mem, u, v, h⟩ := OneStepReduction_iff.mp h_onestep
-    specialize h_irr r r_mem
-    grind
-
 -- If w is irreducible wrt bigger set of rules, it is also irreducible wrt smaller one
 lemma Irreducible_of_sub_irr (h_sub : R ⊆ R') (h_irr : Irreducible R' w) :
     Irreducible R w := by
@@ -100,6 +85,16 @@ lemma IrrSet_sub_of_sub (h_sub : R ⊆ R') :
     IrrSet R' ⊆ IrrSet R := by
   intro w h_mem
   exact Irreducible_of_sub_irr h_sub h_mem
+
+-- LHS of any r ∈ R is reducible
+lemma LHS_Reducible {r : Rule A} (h_mem : r ∈ R) : r.lhs ∉ IrrSet R := by
+  unfold IrrSet
+  by_contra h_irr
+  specialize h_irr r h_mem
+  have : List.IsInfix r.lhs r.lhs := List.infix_refl r.lhs
+  contradiction
+
+
 /-
 lemma kIrrSet_sub_of_sub (k : Nat) (R R' : List (Rule A)) (h_sub : R ⊆ R') :
     kIrrSet k R' ⊆ kIrrSet k R := by
@@ -147,7 +142,22 @@ lemma kIrrSet_sub_IrrSet : ↑(kIrrSet k R) ⊆ IrrSet R := by
   simp
 
 end kIrrSets
-variable [DecidableEq A]
+
+variable [ReductionOrder A] [DecidableEq A]
+
+lemma Irreducible_fix (h_irr : Irreducible R w) (h_reduces : Reduction R w w') : w = w' := by
+  unfold Irreducible at h_irr
+  unfold Reduction at h_reduces
+  cases Relation.reflTransGen_iff_eq_or_transGen.mp h_reduces with
+  | inl h_eq => simp_all
+  | inr h =>
+    have : ∃ u, OneStepReduction R w u := by
+      obtain ⟨u, hu⟩ := Relation.TransGen.head'_iff.mp h
+      exact ⟨u, hu.1⟩
+    obtain ⟨w', h_onestep⟩  := this
+    obtain ⟨r, r_mem, u, v, h⟩ := OneStepReduction_iff.mp h_onestep
+    specialize h_irr r r_mem
+    grind
 
 -- w irreducible iff ReduceOnce does nothing
 lemma Irreducible_iff_ReduceOnce_eq :
@@ -164,17 +174,10 @@ lemma CR_mem_IrrSet : CanonicalReduction R w ∈ IrrSet R := by
   unfold IrrSet
   exact CR_Irreducible
 
--- LHS of any r ∈ R is reducible
-lemma LHS_Reducible {r : Rule A} (h_mem : r ∈ R) : r.lhs ∉ IrrSet R := by
-  unfold IrrSet
-  by_contra h_irr
-  specialize h_irr r h_mem
-  have : List.IsInfix r.lhs r.lhs := List.infix_refl r.lhs
-  contradiction
 
 
 -- If w is irreducible, CR returns the same word
-lemma CanonicalReduction_fix_of_Irreducible [DecidableEq A] (h_irr : Irreducible R w) :
+lemma CanonicalReduction_fix_of_Irreducible (h_irr : Irreducible R w) :
     CanonicalReduction R w = w := by
   apply fixpoint_CanonicalReduction_of_ReduceOnce
   exact Irreducible_iff_ReduceOnce_eq.mp h_irr
@@ -182,7 +185,7 @@ lemma CanonicalReduction_fix_of_Irreducible [DecidableEq A] (h_irr : Irreducible
 
 
 -- With canonical reduction we get normal form of w (if it exists!)
-lemma NormalForm_eq_CanonicalReduction [DecidableEq A] (h_unique_res : UniqueResidue R w) :
+lemma NormalForm_eq_CanonicalReduction (h_unique_res : UniqueResidue R w) :
     NormalForm w R h_unique_res = CanonicalReduction R w := by
   have h_reduces : Reduction R w (CanonicalReduction R w) := reduces_to_CanonicalReduction
   have h_irr : CanonicalReduction R w ∈ IrrSet R := CR_mem_IrrSet
@@ -190,3 +193,12 @@ lemma NormalForm_eq_CanonicalReduction [DecidableEq A] (h_unique_res : UniqueRes
     := (Classical.choose_spec h_unique_res).2
   specialize h_unique (CanonicalReduction R w) ⟨h_irr, h_reduces⟩
   exact Eq.symm h_unique
+
+
+section ReducedRewritingSystem
+
+class ReducedRS (R : Array (Rule A)) where
+  rhs_irr : ∀ r ∈ R, Irreducible R r.rhs
+  lhs_irr : ∀ r ∈ R, ∀ r' ∈ R, ¬(r.lhs <:+: r'.lhs)
+
+end ReducedRewritingSystem
